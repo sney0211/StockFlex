@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StockFlex · Gestión de inventario</title>
+<link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+
+<!-- RF01 · Inicio de sesión -->
+<section id="login" class="login hide">
+  <div class="brand">
+    <div><b>StockFlex</b><small>Gestión de inventario</small></div>
+    <span class="pill">Configurado para <b class="bizname">CRIATTOS</b></span>
+  </div>
+  <form class="lcard" id="loginForm" novalidate>
+    <h2>Iniciar sesión</h2>
+    <p class="sub">Accede a tu panel de gestión</p>
+    <button type="button" class="btn-g" id="google">
+      <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.600 2.400 30.200 0 24 0 14.600 0 6.500 5.400 2.600 13.200l7.800 6C12.300 13.600 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M46.500 24.500c0-1.600-.1-3.100-.4-4.500H24v9h12.700c-.6 3-2.300 5.500-4.800 7.200l7.500 5.800c4.400-4.100 7.100-10.100 7.100-17.500z"/><path fill="#FBBC05" d="M10.400 28.800c-.5-1.400-.8-3-.8-4.800s.3-3.300.8-4.800l-7.800-6C.9 16.500 0 20.100 0 24s.9 7.500 2.600 10.800l7.800-6z"/><path fill="#34A853" d="M24 48c6.200 0 11.500-2 15.300-5.600l-7.500-5.800c-2 1.400-4.700 2.200-7.800 2.200-6.300 0-11.700-4.100-13.600-9.900l-7.800 6C6.500 42.600 14.600 48 24 48z"/></svg>
+      Continuar con Google
+    </button>
+    <div class="or">o continúa con tu correo</div>
+    <label for="email">Correo electrónico</label>
+    <input id="email" type="email" placeholder="correo@ejemplo.com" autocomplete="username">
+    <label for="pass">Contraseña</label>
+    <div class="pw"><input id="pass" type="password" placeholder="••••••••" autocomplete="current-password"><button type="button" id="eye" aria-label="Mostrar contraseña"></button></div>
+    <button class="btn full" style="margin-top:16px">Iniciar sesión</button>
+    <p class="err hide" id="loginErr"></p>
+    <p class="center"><a href="#" class="lk" id="forgot">¿Olvidaste tu contraseña?</a></p>
+    <p class="center" style="margin-top:8px">¿No tienes cuenta? <a href="#" class="lk" id="signup" style="font-size:14px">Crear una cuenta</a></p>
+  </form>
+  <small class="mu">StockFlex · Gestión de inventario para <b class="bizname">CRIATTOS</b></small>
+  <small class="mu">Demo: admin@criattos.com / criattos123</small>
+</section>
+
+<!-- Aplicación -->
+<div id="app" class="app hide">
+  <aside class="side" id="side">
+    <div class="brand"><div class="logo" id="logoIc"></div><div><b style="font-size:20px">StockFlex</b><small>Gestión de inventario</small></div></div>
+    <div class="biz">Empresa configurada<b class="bizname">CRIATTOS</b></div>
+    <nav id="nav"></nav>
+    <div class="usr"><div><span class="av" id="uAv">UG</span><span><b id="uName">Usuario de Google</b><small id="uMail">usuario@gmail.com</small></span><button id="logout" aria-label="Cerrar sesión"></button></div></div>
+  </aside>
+  <main class="main"><div class="wrap">
+    <div class="top"><button class="btn out" id="burger" aria-label="Menú"></button><b style="font-size:18px">StockFlex</b></div>
+    <div id="view"></div>
+  </div></main>
+</div>
+
+<div id="overlay"></div>
+
+<!-- Librería oficial de Supabase -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<!-- Conexión con Supabase -->
+<script src="../app/supabase.js"></script>
+
+<!-- Aplicación StockFlex -->
+<script src="../app/app.js"></script>
+
+</body>
+</html>
