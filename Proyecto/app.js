@@ -118,9 +118,30 @@ const thumb = p => p.photo
 // Clase visual del indicador de existencias (solo presentación)
 const stkCls = p => total(p) === 0 ? 'out' : low(p) ? 'low' : '';
 let q = '', menuOpen = false, verArch = false;
+
+// Normaliza solo para comparar (no altera los datos de Supabase): sin tildes, minúsculas y espacios limpios
+const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+// Cada término de la búsqueda se evalúa de forma independiente; el producto debe cumplir todos (AND)
+function coincide(p, terminos, archivados) {
+  if (!terminos.length) return true;
+  const campos = [p.color, p.type, p.name, p.ref].map(norm);
+  return terminos.every(t => {
+    // Talla: coincidencia exacta y con existencias (en archivadas el stock siempre es 0, basta con que exista)
+    const talla = p.sizes.some(s => norm(s.t) === t && (archivados || s.q > 0));
+    if (talla) return true;
+    // Un número solo se compara con tallas (nunca con referencia ni precio)
+    if (/^\d+(\.\d+)?$/.test(t)) return false;
+    // Texto: también acepta plurales simples (botas → bota, mocasines → mocasin)
+    const vars = [t, t.replace(/s$/, ''), t.replace(/es$/, '')].filter(v => v.length >= 3 || v === t);
+    return vars.some(v => campos.some(c => c.includes(v)));
+  });
+}
+
 function vInventario() {
   const lista = verArch ? S.archivados : S.prods;
-  const f = lista.filter(p => [p.name, p.ref, p.color, p.type].join(' ').toLowerCase().includes(q.toLowerCase()));
+  const terminos = q.split(',').map(norm).filter(Boolean);
+  const f = lista.filter(p => coincide(p, terminos, verArch));
   const views = [['lg','grid','Íconos grandes'],['md','grid','Íconos medianos'],['sm','grid','Íconos pequeños'],['list','list','Vista de lista']];
   const cur = views.find(v => v[0] === S.view);
   const iconSm = n => ic(n).replace('class="ic "','class="ic" style="width:16px"');
@@ -138,7 +159,7 @@ function vInventario() {
     ${toggle}
     <button class="btn" data-act="add">${ic('plus')} Agregar calzado</button></div>`;
   return `<div class="head"><div>${verArch ? head('Referencias archivadas','Sin existencias · fuera del inventario activo y de ventas') : head('Inventario','Catálogo de calzado')}</div>${acciones}</div>
-    <div class="search">${ic('search')}<input id="q" placeholder="Buscar por modelo, referencia, color o tipo..." value="${esc(q)}"></div>${body}`;
+    <div class="search">${ic('search')}<input id="q" placeholder="Buscar por color, talla, tipo o modelo (ej. negro, 38, bota)..." value="${esc(q)}"></div>${body}`;
 }
 const TIPOS = ['Deportivo','Formal','Casual','Sandalia','Bota','Mocasín','Otro'];
 function formModal(p) {
