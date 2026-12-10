@@ -32,7 +32,8 @@ const seed = () => ({
     theme: 'light'
   },
 
-  prods: [],  // Supabase: productos + inventario_tallas
+  prods: [],  // Supabase: productos activos + inventario_tallas
+  archivados: [], // Supabase: productos con archivado = true (fuera del inventario activo y de ventas)
   sales: [],  // Supabase: ventas + detalle_ventas (una fila por línea de venta)
   emps: [],   // Supabase: empleados
   liqs: []    // Supabase: liquidaciones
@@ -56,7 +57,8 @@ const save = () => {
 };
 const total = p => p.sizes.reduce((a, s) => a + s.q, 0);
 const low = p => total(p) < 15 || p.sizes.some(s => s.q <= 3);
-const prod = id => S.prods.find(p => p.id === id);
+// Busca primero en activos y luego en archivados (el historial de ventas y las estadísticas siguen resolviendo el nombre)
+const prod = id => S.prods.find(p => p.id === id) || S.archivados.find(p => p.id === id);
 const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.append(t); setTimeout(() => t.remove(), Math.max(2600, m.length * 55)); };
 
 const NAV = [['dashboard','Dashboard','dash'],['inventario','Inventario','box'],['ventas','Ventas','cart'],['estadisticas','Estadísticas','chart'],['liquidaciones','Liquidaciones','calc'],['configuracion','Configuración','cog']];
@@ -113,19 +115,29 @@ const sizeCfg = {lg:['260px','170px'], md:['190px','120px'], sm:['140px','80px']
 const thumb = p => p.photo
   ? `<img src="${esc(p.photo)}" alt="${esc(p.name)}" data-photo decoding="async">`
   : ic('bag');
-let q = '', menuOpen = false;
+// Clase visual del indicador de existencias (solo presentación)
+const stkCls = p => total(p) === 0 ? 'out' : low(p) ? 'low' : '';
+let q = '', menuOpen = false, verArch = false;
 function vInventario() {
-  const f = S.prods.filter(p => [p.name, p.ref, p.color, p.type].join(' ').toLowerCase().includes(q.toLowerCase()));
+  const lista = verArch ? S.archivados : S.prods;
+  const f = lista.filter(p => [p.name, p.ref, p.color, p.type].join(' ').toLowerCase().includes(q.toLowerCase()));
   const views = [['lg','grid','Íconos grandes'],['md','grid','Íconos medianos'],['sm','grid','Íconos pequeños'],['list','list','Vista de lista']];
   const cur = views.find(v => v[0] === S.view);
+  const iconSm = n => ic(n).replace('class="ic "','class="ic" style="width:16px"');
   let body;
-  if (!f.length) body = '<div class="card empty">No se encontraron modelos.</div>';
-  else if (S.view === 'list') body = `<div class="card sc" style="padding:8px 16px"><table><thead><tr><th>Modelo</th><th>Tipo</th><th>Color</th><th>Stock total</th><th>Tallas</th></tr></thead><tbody>${f.map(p => `<tr class="cl" data-act="detail" data-id="${esc(p.id)}"><td><div class="pn"><div class="ico bl">${thumb(p)}</div><div style="min-width:0"><b>${esc(p.name)}</b><small class="mu" style="display:block;font-size:12px">${esc(p.ref)}</small></div></div></td><td>${esc(p.type)}</td><td>${esc(p.color || '—')}</td><td><b>${total(p)}</b> pares</td><td><span class="lk" style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap">Ver tallas ${ic('chev').replace('class="ic "','class="ic" style="width:12px;height:12px"')}</span></td></tr>`).join('')}</tbody></table></div>`;
-  else { const [w, h] = sizeCfg[S.view]; body = `<div class="cards" style="--w:${w};--h:${h}">${f.map(p => `<div class="card pc" data-act="detail" data-id="${esc(p.id)}"><div class="ph">${thumb(p)}</div><b title="${esc(p.name)}">${esc(p.name)}</b><div class="mu" style="font-size:12px" title="${esc(p.ref)} · ${esc(p.color)}">${esc(p.ref)} · ${esc(p.color)}</div><div style="margin-top:6px"><b class="t-bl" style="font-size:14px">${total(p)} pares</b></div></div>`).join('')}</div>`; }
-  return `<div class="head"><div>${head('Inventario','Catálogo de calzado')}</div><div class="menu" style="display:flex;gap:10px">
+  if (!f.length) body = `<div class="card empty">${verArch ? (S.archivados.length ? 'No se encontraron referencias archivadas.' : 'No hay referencias archivadas.') : 'No se encontraron modelos.'}</div>`;
+  else if (verArch) body = `<div class="card sc"><table><thead><tr><th>Modelo</th><th>Tipo</th><th>Color</th><th>Stock total</th><th></th></tr></thead><tbody>${f.map(p => `<tr class="cl" data-act="detail" data-id="${esc(p.id)}"><td><div class="pn"><div class="ico bl">${thumb(p)}</div><div><b>${esc(p.name)}</b><small>${esc(p.ref)}</small></div></div></td><td>${esc(p.type)}</td><td>${esc(p.color || '—')}</td><td><span class="stk out"><b>${total(p)}</b> pares</span></td><td class="num"><button type="button" class="btn out" data-act="restore" data-id="${esc(p.id)}">${iconSm('reset')} Restaurar</button></td></tr>`).join('')}</tbody></table></div>`;
+  else if (S.view === 'list') body = `<div class="card sc"><table><thead><tr><th>Modelo</th><th>Tipo</th><th>Color</th><th>Stock total</th><th>Tallas</th></tr></thead><tbody>${f.map(p => `<tr class="cl" data-act="detail" data-id="${esc(p.id)}"><td><div class="pn"><div class="ico bl">${thumb(p)}</div><div><b>${esc(p.name)}</b><small>${esc(p.ref)}</small></div></div></td><td>${esc(p.type)}</td><td>${esc(p.color || '—')}</td><td><span class="stk ${stkCls(p)}"><b>${total(p)}</b> pares</span></td><td><span class="lk vt">Ver tallas ${ic('chev').replace('class="ic "','class="ic" style="width:12px;height:12px"')}</span></td></tr>`).join('')}</tbody></table></div>`;
+  else { const [w, h] = sizeCfg[S.view]; body = `<div class="cards" style="--w:${w};--h:${h}">${f.map(p => `<div class="card pc" data-act="detail" data-id="${esc(p.id)}"><div class="ph">${thumb(p)}</div><b title="${esc(p.name)}">${esc(p.name)}</b><div class="mu" style="font-size:12px" title="${esc(p.ref)} · ${esc(p.color)}">${esc(p.ref)} · ${esc(p.color)}</div><div class="pc-f"><span class="stk ${stkCls(p)}"><b>${total(p)}</b> pares</span></div></div>`).join('')}</div>`; }
+  const toggle = `<button class="btn out" data-act="toggarch">${verArch ? iconSm('box') + ' Volver al inventario' : iconSm('box') + ' Archivadas (' + S.archivados.length + ')'}</button>`;
+  const acciones = verArch
+    ? `<div class="menu mact">${toggle}</div>`
+    : `<div class="menu mact">
     <button class="btn out" data-act="menu">${ic('list','').replace('class="ic "','class="ic" style="width:16px"')} ${cur[2]}</button>
     ${menuOpen ? `<div class="dd">${views.map(v => `<button class="${v[0] === S.view ? 'on' : ''}" data-act="setview" data-v="${v[0]}">${ic(v[1])} ${v[2]}</button>`).join('')}</div>` : ''}
-    <button class="btn" data-act="add">${ic('plus')} Agregar calzado</button></div></div>
+    ${toggle}
+    <button class="btn" data-act="add">${ic('plus')} Agregar calzado</button></div>`;
+  return `<div class="head"><div>${verArch ? head('Referencias archivadas','Sin existencias · fuera del inventario activo y de ventas') : head('Inventario','Catálogo de calzado')}</div>${acciones}</div>
     <div class="search">${ic('search')}<input id="q" placeholder="Buscar por modelo, referencia, color o tipo..." value="${esc(q)}"></div>${body}`;
 }
 const TIPOS = ['Deportivo','Formal','Casual','Sandalia','Bota','Mocasín','Otro'];
@@ -320,9 +332,13 @@ function formModal(p) {
         await eliminarArchivo(uploadedPath);
       }
 
+      const refArch = !committed && error?.code === '23505' &&
+        S.archivados.find(a => a.ref.toLowerCase() === d.ref.toLowerCase());
       fe.textContent = committed
         ? 'Los cambios se guardaron, pero no se pudo actualizar la lista. Recarga la página.'
-        : mensajeError(error);
+        : refArch
+          ? `La referencia «${d.ref}» ya existe en las referencias archivadas (${refArch.name}). Restáurala desde Inventario › Archivadas.`
+          : mensajeError(error);
       fe.classList.remove('hide');
 
     } finally {
@@ -335,12 +351,16 @@ function formModal(p) {
 function detail(id) {
   const p = prod(id);
   if (!p) return;
-  $('#overlay').innerHTML = `<div class="ov" style="justify-content:flex-end;padding:0" data-act="close"><aside class="dr" data-stop><div class="h"><div><b>DETALLES DEL CALZADO</b><small>Consulta y gestiona existencias</small></div><button data-act="close">${ic('x')}</button></div>
-  <div class="b"><div class="big">${thumb(p)}</div><h2 style="font-size:20px">${esc(p.name)}</h2><div class="mu" style="margin-top:4px">${esc(p.ref)}</div>
+  const sm = n => ic(n).replace('class="ic "','class="ic" style="width:16px"');
+  const pie = p.archived
+    ? `<button class="btn" data-act="restore" data-id="${id}">${sm('reset')} Restaurar referencia</button>`
+    : `<button class="btn out" data-act="edit" data-id="${id}">${sm('edit')} Editar</button><button class="btn out" data-act="archive" data-id="${id}" ${total(p) === 0 ? '' : 'disabled title="Solo se pueden archivar referencias con stock total en cero"'}>${sm('box')} Archivar</button><button class="btn red" data-act="del" data-id="${id}">${sm('trash')} Eliminar</button>`;
+  $('#overlay').innerHTML = `<div class="ov" style="justify-content:flex-end;padding:0" data-act="close"><aside class="dr" data-stop><div class="h"><div><b>DETALLES DEL CALZADO</b><small>${p.archived ? 'Referencia archivada · solo consulta' : 'Consulta y gestiona existencias'}</small></div><button data-act="close">${ic('x')}</button></div>
+  <div class="b"><div class="big">${thumb(p)}</div><h2 style="font-size:20px">${esc(p.name)}</h2><div class="mu" style="margin-top:4px">${esc(p.ref)}${p.archived ? ' · <span class="bd">Archivado</span>' : ''}</div>
   <div class="det"><div><small>Referencia</small><b>${esc(p.ref)}</b></div><div><small>Tipo de calzado</small><b>${esc(p.type)}</b></div><div><small>Color</small><b>${esc(p.color || '—')}</b></div><div><small>Material</small><b>${esc(p.material || '—')}</b></div><div><small>Precio</small><b>${money(p.price)}</b></div><div><small>Línea</small><b>${esc(p.line || '—')}</b></div></div>
   ${p.desc ? `<p class="mu" style="margin-bottom:14px">${esc(p.desc)}</p>` : ''}
   <div class="head" style="margin:6px 0 10px;align-items:center"><h3>Tallas y stock</h3><span class="bd">${total(p)} pares</span></div><div class="sz">${p.sizes.map(s => `<div class="${s.q <= 3 ? 'lw' : ''}"><span>Talla ${esc(s.t)}</span><b>${s.q}</b></div>`).join('')}</div></div>
-  <div class="f"><button class="btn out" data-act="edit" data-id="${id}">${ic('edit').replace('class="ic "','class="ic" style="width:16px"')} Editar</button><button class="btn red" data-act="del" data-id="${id}">${ic('trash').replace('class="ic "','class="ic" style="width:16px"')} Eliminar</button></div></aside></div>`;
+  <div class="f" style="flex-wrap:wrap">${pie}</div></aside></div>`;
 }
 
 /* ---------- Ventas (RF04) ---------- */
@@ -350,7 +370,7 @@ function vVentas() {
   const hist = [...S.sales].sort((a, b) => new Date(b.date) - new Date(a.date));
   const shown = hist.slice(0, 200);
   const conStock = sel ? sel.p.sizes.filter(s => s.q > 0) : [];
-  return `${head('Ventas','Registra ventas de calzado')}<div style="display:grid;grid-template-columns:1fr 1.7fr;gap:16px" class="g12 vg">
+  return `${head('Ventas','Registra ventas de calzado')}<div class="g12 vg">
   <div class="card" style="align-self:start"><div class="ttl"><div class="ico bl" style="width:40px;height:40px">${ic('cart')}</div><div><h3 style="font-size:18px">Nueva Venta</h3><div class="sub">Selecciona modelo y talla</div></div></div>
     <form id="sf" novalidate><label>Producto</label><div class="search" style="margin:0">${ic('search')}<input id="sp" autocomplete="off" placeholder="Buscar nombre, referencia o color" value="${sel ? esc(sel.p.name + ' · ' + sel.p.ref) : ''}"><div class="sugg hide" id="sg"></div></div>
     <div id="szw" class="${sel ? '' : 'hide'}"><label>Talla</label><select id="st">${sel ? (conStock.length ? '<option value="">Seleccionar talla...</option>' + conStock.map(s => `<option value="${esc(s.t)}">Talla ${esc(s.t)} (${s.q} disp.)</option>`).join('') : '<option value="">Sin existencias disponibles</option>') : ''}</select></div>
@@ -359,7 +379,7 @@ function vVentas() {
     <button class="btn full" id="sb" style="margin-top:16px" disabled>Registrar Venta</button></form></div>
   <div style="display:grid;gap:16px;align-content:start"><div class="g g2" style="margin:0"><div class="card kpi"><div><small>Total ventas</small><strong>${money(tot)}</strong></div><div class="ico bl">${ic('dollar')}</div></div><div class="card kpi"><div><small>Ventas registradas</small><strong>${ventasContadas(S.sales)}</strong></div><div class="ico gr">${ic('cart')}</div></div></div>
   <div class="card"><div class="head"><div><h3 style="font-size:20px">Historial de Ventas</h3><div class="sub">Cada venta actualiza automáticamente el inventario.</div></div><span class="mu">${ic('cal')}</span></div>
-  <div class="sc"><table style="margin-top:12px"><thead><tr><th>Producto</th><th>Talla</th><th>Cantidad</th><th>Precio unit.</th><th>Total</th><th style="text-align:right">Fecha</th></tr></thead><tbody>${shown.length ? shown.map(v => { const p = prod(v.pid); return `<tr><td><div class="pn"><div class="ico bl">${ic('box','')}</div><div><b>${esc(p ? p.name : 'Eliminado')}</b><small>${esc(p ? p.ref : '')}</small></div></div></td><td>${esc(v.t)}</td><td>${v.q}</td><td class="mu">${money(v.price)}</td><td><b>${money(v.q * v.price)}</b></td><td class="mu" style="text-align:right;font-size:12px">${new Date(v.date).toLocaleString('es-CO', {dateStyle:'short', timeStyle:'short'})}</td></tr>`; }).join('') : '<tr><td colspan="6"><div class="empty" style="margin:0">Aún no hay ventas registradas.</div></td></tr>'}</tbody></table></div>${hist.length > shown.length ? `<p class="mu" style="font-size:12px;margin-top:10px">Mostrando las ${shown.length} ventas más recientes de ${hist.length}.</p>` : ''}</div></div></div>`;
+  <div class="sc"><table style="margin-top:12px"><thead><tr><th>Producto</th><th>Talla</th><th class="num">Cantidad</th><th class="num">Precio unit.</th><th class="num">Total</th><th class="num">Fecha</th></tr></thead><tbody>${shown.length ? shown.map(v => { const p = prod(v.pid); return `<tr><td><div class="pn"><div class="ico bl">${ic('box','')}</div><div><b>${esc(p ? p.name : 'Eliminado')}</b><small>${esc(p ? p.ref : '')}</small></div></div></td><td>${esc(v.t)}</td><td class="num">${v.q}</td><td class="num mu">${money(v.price)}</td><td class="num"><b>${money(v.q * v.price)}</b></td><td class="num mu" style="font-size:12px">${new Date(v.date).toLocaleString('es-CO', {dateStyle:'short', timeStyle:'short'})}</td></tr>`; }).join('') : '<tr><td colspan="6"><div class="empty" style="margin:0">Aún no hay ventas registradas.</div></td></tr>'}</tbody></table></div>${hist.length > shown.length ? `<p class="mu" style="font-size:12px;margin-top:10px">Mostrando las ${shown.length} ventas más recientes de ${hist.length}.</p>` : ''}</div></div></div>`;
 }
 function bindVentas() {
   const sp = $('#sp'), sg = $('#sg'), chk = () => {
@@ -530,7 +550,7 @@ function vLiquidaciones() {
     ${liq.saved ? '<p class="t-ok" style="text-align:center;margin-top:14px">✓ Liquidación guardada en el historial</p>' : '<p class="mu" style="text-align:center;font-size:12px;margin-top:10px">Cálculo previo: el valor definitivo lo calcula la base de datos al guardar.</p><button type="button" class="btn full" style="margin-top:14px" data-act="liqsave">Guardar liquidación</button>'}`
     : `<div class="res"><div class="ico">${ic('calc')}</div><h4>Aún no hay un cálculo</h4><p>Completa el formulario y pulsa "Calcular liquidación" para ver el resultado.</p></div>`;
   const hist = S.liqs.length
-    ? `<div class="sc"><table style="margin-top:12px"><thead><tr><th>Empleado</th><th>Valor generado</th><th>Porcentaje</th><th>Liquidación</th><th style="text-align:right">Fecha</th></tr></thead><tbody>${S.liqs.map(l => `<tr><td><b>${esc(l.n)}</b></td><td>${money(l.v)}</td><td class="mu">${l.pct.toLocaleString('es-CO', {maximumFractionDigits: 2})} %</td><td><b>${money(l.val)}</b></td><td class="mu" style="text-align:right;font-size:12px">${new Date(l.date).toLocaleString('es-CO', {dateStyle:'short', timeStyle:'short'})}</td></tr>`).join('')}</tbody></table></div>`
+    ? `<div class="sc"><table style="margin-top:12px"><thead><tr><th>Empleado</th><th class="num">Valor generado</th><th class="num">Porcentaje</th><th class="num">Liquidación</th><th class="num">Fecha</th><th></th></tr></thead><tbody>${S.liqs.map(l => `<tr><td><b>${esc(l.n)}</b></td><td class="num">${money(l.v)}</td><td class="num mu">${l.pct.toLocaleString('es-CO', {maximumFractionDigits: 2})} %</td><td class="num"><b>${money(l.val)}</b></td><td class="num mu" style="font-size:12px">${new Date(l.date).toLocaleString('es-CO', {dateStyle:'short', timeStyle:'short'})}</td><td class="num"><button type="button" class="btn out" style="min-height:34px;padding:6px 10px" data-act="liqdel" data-id="${esc(l.id)}" title="Eliminar liquidación" aria-label="Eliminar liquidación de ${esc(l.n)}">${ic('trash').replace('class="ic "','class="ic" style="width:16px"')}</button></td></tr>`).join('')}</tbody></table></div>`
     : '<div class="empty">Aún no hay liquidaciones guardadas.</div>';
   return `${head('Liquidaciones','Calcula la liquidación de un empleado')}<div class="g g2"><form class="card" id="lf" novalidate><div class="ttl"><div class="ico bl" style="width:40px;height:40px">${ic('calc')}</div><div><h3>Nueva liquidación</h3><div class="sub">Ingresa los datos del empleado</div></div></div>
   <label>Nombre del empleado</label><input id="ln" list="empl" autocomplete="off" placeholder="Ej. María Pérez" value="${liq ? esc(liq.n) : ''}"><datalist id="empl">${S.emps.map(e => `<option value="${esc(e.nombre)}"></option>`).join('')}</datalist><label>Valor total trabajado o generado (COP)</label><input id="lv" type="number" min="0" placeholder="Ej. 5.000.000" value="${liq ? liq.v : ''}">
@@ -584,7 +604,7 @@ document.addEventListener('click', e => {
   if (act === 'close') { if (a.classList.contains('ov') && e.target.closest('[data-stop]')) return; closeAll(); }
   else if (act === 'detail') detail(id);
   else if (act === 'add') formModal();
-  else if (act === 'edit') formModal(prod(id));
+  else if (act === 'edit') { const pe = prod(id); if (pe && !pe.archived) formModal(pe); }
   else if (act === 'del') eliminarProducto(id);
   else if (act === 'menu') { menuOpen = !menuOpen; render(); }
   else if (act === 'setview') { S.view = a.dataset.v; menuOpen = false; save(); render(); }
@@ -595,6 +615,10 @@ document.addEventListener('click', e => {
   else if (act === 'theme') { readCfg(); draft.theme = a.dataset.t; render(); }
   else if (act === 'savecfg') guardarConfiguracion();
   else if (act === 'liqsave') guardarLiquidacion();
+  else if (act === 'liqdel') eliminarLiquidacion(id);
+  else if (act === 'toggarch') { verArch = !verArch; q = ''; menuOpen = false; render(); }
+  else if (act === 'archive') cambiarArchivado(id, true);
+  else if (act === 'restore') cambiarArchivado(id, false);
 });
 
 
@@ -696,6 +720,7 @@ async function cargarDatos(user) {
             linea,
             descripcion,
             fotografia,
+            archivado,
             creado_en,
             inventario_tallas (
               id,
@@ -761,7 +786,7 @@ async function cargarDatos(user) {
   S.emps = empleados;
 
   // Convertir los datos de Supabase al formato de la aplicación
-  S.prods = (productos || []).map(p => {
+  const todos = (productos || []).map(p => {
     const foto = p.fotografia || '';
 
     const fotoUrl = foto.startsWith('http')
@@ -785,6 +810,7 @@ async function cargarDatos(user) {
       desc: p.descripcion || '',
       photo: fotoUrl,
       photoPath: foto,
+      archived: !!p.archivado,
       sizes: (p.inventario_tallas || []).map(s => ({
         id: s.id,
         t: s.talla,
@@ -792,6 +818,11 @@ async function cargarDatos(user) {
       })).sort((x, y) => String(x.t).localeCompare(String(y.t), 'es', {numeric: true}))
     };
   });
+
+  // Los archivados salen del inventario activo, del dashboard y del selector de ventas,
+  // pero se conservan para el historial, las estadísticas y la sección de archivadas.
+  S.prods = todos.filter(p => !p.archived);
+  S.archivados = todos.filter(p => p.archived);
 
   // Una fila por línea de venta (cada venta puede tener varias)
   S.sales = [];
@@ -841,7 +872,7 @@ async function eliminarArchivo(path) {
 
 // Elimina una fotografía solo si ningún otro producto la sigue utilizando
 async function eliminarFotografia(path, exceptoId) {
-  if (!path || S.prods.some(x => x.id !== exceptoId && x.photoPath === path)) return;
+  if (!path || [...S.prods, ...S.archivados].some(x => x.id !== exceptoId && x.photoPath === path)) return;
   await eliminarArchivo(path);
 }
 
@@ -851,6 +882,12 @@ let eliminando = false;
 async function eliminarProducto(id) {
   const p = prod(id);
   if (!p || eliminando) return;
+
+  if (p.archived) { toast('Las referencias archivadas no se eliminan. Puedes restaurarla desde Inventario › Archivadas.'); return; }
+  if (S.sales.some(v => v.pid === id)) {
+    toast(`No se puede eliminar «${p.name}» porque tiene ventas en el historial. Deja sus existencias en 0 y archívalo.`);
+    return;
+  }
 
   if (!confirm(`¿Eliminar «${p.name}» del inventario?\nSe borrarán también sus tallas y existencias. Esta acción no se puede deshacer.`)) return;
 
@@ -865,7 +902,7 @@ async function eliminarProducto(id) {
     if (error) {
       // detalle_ventas -> productos no tiene ON DELETE CASCADE: se protege el historial de ventas
       if (error.code === '23503') {
-        throw new Error(`No se puede eliminar «${p.name}» porque tiene ventas registradas en el historial. Si ya no lo vendes, deja sus existencias en 0.`);
+        throw new Error(`No se puede eliminar «${p.name}» porque tiene ventas registradas en el historial. Si ya no lo vendes, deja sus existencias en 0 y archívalo.`);
       }
       throw error;
     }
@@ -886,6 +923,93 @@ async function eliminarProducto(id) {
     toast(mensajeError(error));
   } finally {
     eliminando = false;
+  }
+}
+
+/* ----- Archivado y restauración de productos ----- */
+// La base de datos (triggers + funciones) es la que impide archivar con existencias y operar sobre archivados;
+// aquí solo se validan las mismas reglas para dar un mensaje claro antes de llamar a Supabase.
+
+let archivando = false;
+async function cambiarArchivado(id, archivar) {
+  const p = prod(id);
+  if (!p || archivando) return;
+
+  if (archivar) {
+    if (p.archived) return;
+    if (total(p) !== 0) { toast('Solo se pueden archivar referencias con stock total en cero.'); return; }
+    if (!confirm(`¿Archivar «${p.name}»?\nDejará de aparecer en el inventario activo y en el selector de ventas.\nSe conservan fotografía, tallas, información e historial de ventas. Podrás restaurarla desde Inventario › Archivadas.`)) return;
+  } else if (!p.archived) return;
+
+  archivando = true;
+  try {
+    const { data, error } = await supabaseClient
+      .from('productos')
+      .update({ archivado: archivar })
+      .eq('id', id)
+      .select('id');
+
+    if (error) throw error;
+    if (!data || !data.length) throw new Error('No se encontró el producto o no tienes permiso para modificarlo.');
+
+    if (archivar && sel && sel.p.id === id) sel = null; // limpiar el selector de ventas
+
+    try {
+      await cargarNegocioYProductos(S.user);
+    } catch (e) {
+      console.error(e);
+      closeAll();
+      toast('El cambio se guardó, pero no se pudo actualizar la pantalla. Recarga la página.');
+      return;
+    }
+    closeAll();
+    toast(archivar ? 'Referencia archivada' : 'Referencia restaurada al inventario');
+
+  } catch (error) {
+    console.error('Error al cambiar el estado de archivado:', error);
+    toast(mensajeError(error));
+  } finally {
+    archivando = false;
+  }
+}
+
+/* ----- Eliminación individual de liquidaciones ----- */
+
+let liqEliminando = false;
+async function eliminarLiquidacion(id) {
+  const l = S.liqs.find(x => String(x.id) === String(id));
+  if (!l || liqEliminando) return;
+
+  const fecha = new Date(l.date).toLocaleString('es-CO', {dateStyle: 'short', timeStyle: 'short'});
+  const pct = l.pct.toLocaleString('es-CO', {maximumFractionDigits: 2});
+  if (!confirm(`¿Eliminar esta liquidación del historial?\n\nEmpleado: ${l.n}\nValor generado: ${money(l.v)}\nPorcentaje: ${pct} %\nLiquidación: ${money(l.val)}\nFecha: ${fecha}\n\nSolo se elimina este registro: el empleado y sus demás liquidaciones no se modifican. Esta acción no se puede deshacer.`)) return;
+
+  liqEliminando = true;
+  try {
+    // Se elimina únicamente la fila seleccionada de liquidaciones (RLS decide si el usuario puede hacerlo)
+    const { data, error } = await supabaseClient
+      .from('liquidaciones')
+      .delete()
+      .eq('id', l.id)
+      .select('id');
+
+    if (error) throw error;
+    if (!data || !data.length) throw new Error('No se pudo eliminar la liquidación: no existe o no tienes permiso (revisa la política DELETE de la tabla liquidaciones).');
+
+    // Si era la que se acaba de guardar y aparece en el panel de resultado, se limpia ese panel
+    if (liq && liq.rec && String(liq.rec.id) === String(l.id)) liq = null;
+
+    try { await cargarLiquidaciones(); }
+    catch (e) { console.error(e); S.liqs = S.liqs.filter(x => String(x.id) !== String(l.id)); }
+
+    toast('Liquidación eliminada');
+
+  } catch (error) {
+    console.error('Error al eliminar la liquidación:', error);
+    toast(mensajeError(error));
+  } finally {
+    liqEliminando = false;
+    render();
   }
 }
 
@@ -995,8 +1119,8 @@ async function guardarLiquidacion() {
 
 // Limpia todos los datos en memoria al cerrar sesión
 function limpiarSesion() {
-  Object.assign(S, { user: null, negocioId: null, prods: [], sales: [], emps: [], liqs: [] });
-  liq = null; sel = null; draft = null; menuOpen = false; q = '';
+  Object.assign(S, { user: null, negocioId: null, prods: [], archivados: [], sales: [], emps: [], liqs: [] });
+  liq = null; sel = null; draft = null; menuOpen = false; verArch = false; q = '';
   closeAll();
 }
 
